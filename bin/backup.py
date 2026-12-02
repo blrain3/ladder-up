@@ -61,17 +61,22 @@ def create_backup(database_url: str, uploads: Path, backups: Path) -> Path:
     backups.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y%m%dT%H%M%S-%f")
     basename = f"app-{stamp}"
-    uploads = uploads.resolve()
-
     with TemporaryDirectory(dir=backups) as directory:
         staging = Path(directory).resolve()
         database = staging / f"{basename}.db"
         migration, paths = sqlite_snapshot(database_url, database)
+        if paths and not uploads.is_dir():
+            raise ValueError(
+                f"上传目录 {uploads} 不存在或不是目录，但数据库中有 {len(paths)} 条附件记录。请检查 UPLOADS_DIR。"
+            )
+        uploads = uploads.resolve()
         manifest = {
             "migration": migration,
             "database": {"path": database.name, "sha256": sha256(database)},
             "file_count": len(paths),
             "files": [],
+            "uploads_dir": str(uploads),
+            "scanned_file_count": 0,
         }
         archive = staging / f"{basename}.tar.gz"
         with tarfile.open(archive, "w:gz") as bundle:
@@ -86,9 +91,10 @@ def create_backup(database_url: str, uploads: Path, backups: Path) -> Path:
                 with source.open("rb") as incoming, staged_file.open("wb") as outgoing:
                     shutil.copyfileobj(incoming, outgoing)
                 archive_path = f"uploads/{relative}"
-                manifest["files"].append({"path": archive_path, "sha256": sha256(staged_file)})
                 bundle.add(staged_file, arcname=archive_path)
+                manifest["files"].append({"path": archive_path, "sha256": sha256(staged_file)})
 
+            manifest["scanned_file_count"] = len(manifest["files"])
             manifest_file = staging / "manifest.json"
             manifest_file.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
             bundle.add(manifest_file, arcname="manifest.json")
@@ -99,6 +105,12 @@ def create_backup(database_url: str, uploads: Path, backups: Path) -> Path:
     return published
 
 
+def main() -> Path:
+    settings = Settings.from_env()
+    result = create_backup(settings.database_url, Path(settings.uploads_dir), Path("backups"))
+    print(f"备份成功：{result}")
+    return result
+
+
 if __name__ == "__main__":
-    result = create_backup(Settings.from_env().database_url, Path("data/uploads"), Path("backups"))
-    print(f"Backup OK: {result}")
+    main()
