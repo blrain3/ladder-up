@@ -107,6 +107,14 @@ def test_sensitive_fields_are_consistent_across_profile_awards_and_csv(
         award = client.get("/awards").json()["data"]["items"][0]
         assert profile.get("phone") == expected_phone
         assert profile.get("email") == expected_email
+        detail = client.get(url).json()["data"]
+        assert detail.get("phone") == expected_phone
+        assert detail.get("email") == expected_email
+        detail_html = client.get(url, headers={"Accept": "text/html"}).text
+        assert (phone in detail_html) == (expected_phone == phone)
+        assert (email in detail_html) == (expected_email == email)
+        if expected_phone:
+            assert expected_phone in detail_html
         assert profile["awards"][0].get("reason") == award.get("reason") == (reason if show_reason else None)
         if not show_reason:
             assert "reason" not in award and "reason" not in profile["awards"][0]
