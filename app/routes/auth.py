@@ -1,10 +1,12 @@
 # 登录、登出、会话和密码管理。
 
+from datetime import UTC, datetime, timedelta
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import (
     Response,
 )
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from ..auth import (
@@ -17,6 +19,7 @@ from ..auth import (
 )
 from ..db import get_session
 from ..models import (
+    AuditLog,
     Department,
     Member,
 )
@@ -32,11 +35,31 @@ from ..security import (
     verify_password,
 )
 from ..web import page, success, wants_html
-from ._common import invalid, payload, redirect
+from ._common import SHANGHAI, invalid, payload, redirect
 from .members import member_data
 
 router = APIRouter()
 password_router = APIRouter()
+
+FAILED_LOGIN_LIMIT = 10
+FAILED_LOGIN_WINDOW_MINUTES = 15
+
+
+def failed_login_count(session: Session, member_id, ip):
+    """Count recent failures for this member/IP pair or this anonymous IP."""
+    cutoff = (
+        datetime.now(UTC) - timedelta(minutes=FAILED_LOGIN_WINDOW_MINUTES)
+    ).astimezone(SHANGHAI).strftime("%Y-%m-%d %H:%M:%S")
+    filters = [
+        AuditLog.action == "auth.login.failed",
+        AuditLog.created_at > cutoff,
+        AuditLog.ip == ip,
+    ]
+    if member_id is None:
+        filters.append(AuditLog.target_id.is_(None))
+    else:
+        filters.append(AuditLog.target_id == member_id)
+    return session.scalar(select(func.count()).select_from(AuditLog).where(*filters)) or 0
 
 
 def set_session_cookie(request, response, token, ttl):
@@ -60,6 +83,16 @@ def login(request: Request, data=Depends(payload), session: Session = Depends(ge
     if isinstance(student_no, str) and 0 < len(student_no.strip()) <= 20:
         member = session.scalar(select(Member).where(Member.student_no == student_no.strip()))
     member_id = member.id if member else None
+    ip = client_ip(request)
+    if failed_login_count(session, member_id, ip) >= FAILED_LOGIN_LIMIT:
+        message = "登录尝试过于频繁，请稍后再试"
+        audit(request, session, "auth.login.locked", target_id=member_id)
+        session.commit()
+        if wants_html(request):
+            return page(request, "login.html", status=429, error_code=42901, error_message=message)
+        raise HTTPException(
+            429, message, headers={"Retry-After": str(FAILED_LOGIN_WINDOW_MINUTES * 60)},
+        )
     previous_hash = member.password_hash if member is not None and active_member(member) else None
     valid = previous_hash and isinstance(password, str) and verify_password(password, previous_hash)
     if valid:

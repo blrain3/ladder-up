@@ -11,7 +11,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](app/main.py)
-[![Version](https://img.shields.io/badge/version-0.11.0-informational)](#当前进度)
+[![Version](https://img.shields.io/badge/version-0.11.2-informational)](#当前进度)
 [![Docs](https://img.shields.io/badge/docs-15%20份%20%2F%20138%20页-informational)](docs/)
 [![Diagrams](https://img.shields.io/badge/uml-18%20张-informational)](diagrams/)
 

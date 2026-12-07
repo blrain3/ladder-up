@@ -211,6 +211,8 @@ def test_first_login_after_admission_requires_password_change(client, client_fac
     credentials = {"student_no": "202400000099", "password": password}
     response = new_member.post("/auth/login", json=credentials)
     assert response.status_code == 303 and response.headers["location"] == "/me/password"
+    asset = new_member.get("/static/bootstrap.min.css")
+    assert asset.status_code == 200
     for method, path in [("GET", "/members"), ("GET", "/apply"), ("POST", "/apply")]:
         response = new_member.request(method, path)
         assert response.status_code == 303 and response.headers["location"] == "/me/password"

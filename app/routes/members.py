@@ -41,6 +41,7 @@ from ..models import (
 from ..models.base import local_time
 from ..profile import (
     full_csv_sections,
+    mask_contact,
     render_csv_sections,
 )
 from ..security import (
@@ -143,14 +144,17 @@ def member_detail(request: Request, id: int = Depends(object_id),
             deny(request, session, id)
         raise HTTPException(404, "会员不存在")
     item, department = row
+    codes = permission_codes(member, session)
     data = member_data(item, department) | {
-        "email": item.email, "phone": item.phone, "joined_on": item.joined_on,
+        "email": mask_contact(item.email, member, item, codes),
+        "phone": mask_contact(item.phone, member, item, codes),
+        "joined_on": item.joined_on,
         "photo_attachment_id": item.photo_attachment_id,
         "can_write": photo_access(member, item, session, write=True),
     }
     if wants_html(request):
         can_expel = (
-            allows(permission_codes(member, session), "member:approve")
+            allows(codes, "member:approve")
             and item.member_status in ACTIVE_STATUSES
             and (member.role != "dept_admin" or bool(member.dept_id and member.dept_id == item.dept_id))
         )
