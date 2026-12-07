@@ -3,6 +3,7 @@ from sqlalchemy import select
 
 from app.db import SessionLocal
 from app.models import AuditLog, MemberSession
+from app.models.base import local_time
 from app.security import token_digest
 
 
@@ -53,6 +54,24 @@ def test_browser_login_failure_renders_error(client, accounts):
     assert response.status_code == 401
     assert 'data-error-code="40101"' in response.text
     assert '<form method="post" action="/auth/login">' in response.text
+
+
+def test_login_locks_after_repeated_failures(client, accounts, engine):
+    member_id = accounts[0]["student01"]
+    with SessionLocal(bind=engine) as session, session.begin():
+        for _ in range(10):
+            session.add(AuditLog(
+                action="auth.login.failed", target_type="member", target_id=member_id,
+                ip="testclient", created_at=local_time(),
+            ))
+    response = client.post(
+        "/auth/login", json={"student_no": "student01", "password": accounts[1]},
+    )
+    assert response.status_code == 429
+    assert response.json() == {"code": 42901, "message": "登录尝试过于频繁，请稍后再试", "data": None}
+    assert response.headers["Retry-After"] == "900"
+    with SessionLocal(bind=engine) as session:
+        assert session.scalar(select(AuditLog.action).where(AuditLog.action == "auth.login.locked"))
 
 
 def test_logout_revokes_cookie(client, signed_in, engine):
