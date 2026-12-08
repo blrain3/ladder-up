@@ -88,6 +88,7 @@ async def log_request(request: Request, call_next):
         token = request.cookies.get("sid")
         if (token and request.method in {"GET", "POST", "PUT", "PATCH", "DELETE"}
                 and path not in {"/me/password", "/auth/logout"}
+                and not path.startswith(("/static/", "/files/"))
                 and await run_in_threadpool(requires_password_change, request, token)):
             response = RedirectResponse("/me/password", status_code=303, headers={"Cache-Control": "no-store"})
         else:
