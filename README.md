@@ -1,3 +1,5 @@
+![拾阶 · ladder-up](assets/ladder-up-poster-banner.png)
+
 # ladder-up
 
 Team operations platform for a university algorithm competition training team.
