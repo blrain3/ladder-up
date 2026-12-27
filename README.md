@@ -31,9 +31,7 @@ make test        # run the test suite
 
 Docker Compose deployment (proxy + app) is defined in `docker-compose.yml`.
 
-Design documents (requirements, database, API, ADRs) live in `docs/`;
-UML diagrams with PlantUML sources live in `diagrams/`.
 
 ## License
 
-[MIT](LICENSE). Example data in the documentation is fictional.
+[MIT](LICENSE).
